@@ -41,6 +41,10 @@ export async function openFeeds(port = 0) {
   }
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
+    if (request.method === 'GET' && url.pathname === '/health') {
+      send(response, 200, { status: 'ok' });
+      return;
+    }
     if (request.method === 'GET' && url.pathname === '/sources') {
       send(response, 200, index);
       return;
@@ -83,6 +87,6 @@ export async function openFeeds(port = 0) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const server = await openFeeds(Number(process.env.LAB_PORT ?? 4190));
+  const server = await openFeeds(Number(process.env.LAB_PORT ?? process.env.PORT ?? 4190));
   console.log(`合成资料服务就绪 http://127.0.0.1:${server.address().port}`);
 }

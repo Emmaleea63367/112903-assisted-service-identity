@@ -15,7 +15,11 @@ function payloadOf(envelope, publicKey) {
 test('资料来源返回可验真的原始记录，编号按来源查找', async t => {
   const server = await openFeeds();
   t.after(() => server.close());
-  const base = `http://127.0.0.1:${server.address().port}/sources`;
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const health = await fetch(`${origin}/health`);
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: 'ok' });
+  const base = `${origin}/sources`;
   const index = await (await fetch(base)).json();
   assert.ok(index.length > 1);
   for (const { id, actions } of index) {
