@@ -1,0 +1,38 @@
+{
+  "records": [
+    {
+      "id": "change-5",
+      "actor": "interp-3",
+      "scope": "interpreter",
+      "parcel": "parcel-40",
+      "field": "desk",
+      "value": "west-annex",
+      "at": "2030-04-18T10:04:54Z"
+    },
+    {
+      "id": "change-6",
+      "actor": "cust-4",
+      "scope": "customer",
+      "parcel": "parcel-40",
+      "proposal": "change-5",
+      "at": "2030-04-18T10:06:30Z"
+    },
+    {
+      "id": "change-7",
+      "actor": "cust-4",
+      "scope": "customer",
+      "parcel": "parcel-40",
+      "confirmation": "req-40-A",
+      "at": "2030-04-18T10:09:55Z"
+    },
+    {
+      "id": "change-8",
+      "actor": "cust-4",
+      "scope": "customer",
+      "parcel": "parcel-40",
+      "field": "phone",
+      "value": "DEMO-TEL-304",
+      "at": "2030-04-18T10:11:00Z"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "assisted-service-identity",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "start": "node lab/feeds.mjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "records": [
+    {
+      "id": "cust-4-login",
+      "who": "cust-4",
+      "sessionRef": "local-cust-927",
+      "at": "2030-04-18T09:50:00Z"
+    },
+    {
+      "id": "cust-5-login",
+      "who": "cust-5",
+      "sessionRef": "local-cust-496",
+      "at": "2030-04-18T09:55:00Z"
+    }
+  ]
+}

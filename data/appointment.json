@@ -1,0 +1,22 @@
+{
+  "records": [
+    {
+      "id": "parcel-40",
+      "customer": "cust-4",
+      "name": "周例",
+      "phone": "DEMO-TEL-200",
+      "desk": "west",
+      "addressLabel": "西塔北口",
+      "locale": "zh-CN"
+    },
+    {
+      "id": "parcel-41",
+      "customer": "cust-5",
+      "name": "梁例",
+      "phone": "DEMO-TEL-201",
+      "desk": "east",
+      "addressLabel": "东台",
+      "locale": "en-GB"
+    }
+  ]
+}

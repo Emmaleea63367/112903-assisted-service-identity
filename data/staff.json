@@ -1,0 +1,26 @@
+{
+  "records": [
+    {
+      "id": "assign-11",
+      "assistant": "interp-3",
+      "parcel": "parcel-40",
+      "canSuggest": [
+        "name",
+        "desk"
+      ],
+      "locale": "en-GB",
+      "until": "2030-04-18T10:10:00Z"
+    },
+    {
+      "id": "assign-12",
+      "assistant": "interp-8",
+      "parcel": "parcel-40",
+      "canSuggest": [
+        "name",
+        "desk"
+      ],
+      "locale": "es-ES",
+      "until": "2030-04-18T10:30:00Z"
+    }
+  ]
+}

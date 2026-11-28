@@ -1,0 +1,20 @@
+{
+  "records": [
+    {
+      "id": "out-40",
+      "submission": "req-40-A",
+      "parcel": "parcel-40",
+      "receivedAt": "2030-04-18T10:09:56Z",
+      "observedAt": "2030-04-18T10:14:11Z",
+      "status": "accepted"
+    },
+    {
+      "id": "out-41",
+      "submission": "req-41-J",
+      "parcel": "parcel-41",
+      "receivedAt": "2030-04-18T10:10:07Z",
+      "observedAt": "2030-04-18T10:10:08Z",
+      "status": "unavailable"
+    }
+  ]
+}

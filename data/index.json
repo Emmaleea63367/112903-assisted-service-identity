@@ -1,0 +1,22 @@
+[
+  {
+    "id": "appointment",
+    "actions": []
+  },
+  {
+    "id": "staff",
+    "actions": []
+  },
+  {
+    "id": "pickup",
+    "actions": []
+  },
+  {
+    "id": "customers",
+    "actions": []
+  },
+  {
+    "id": "draft-inputs",
+    "actions": []
+  }
+]
