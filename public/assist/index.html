@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>协助服务 · 登录</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>集中服务台 · 导译协助（本地演练）</h1>
+    <span class="who">所有身份与联系方式均为合成值</span>
+  </header>
+  <main>
+    <div class="grid two">
+      <section class="card">
+        <h2>顾客登录</h2>
+        <p class="muted">顾客保持自己的登录，由身份提供方核对本地会话。</p>
+        <label>顾客编号</label>
+        <input id="cust-who" value="cust-4">
+        <label>本地会话引用</label>
+        <input id="cust-ref" value="local-cust-927">
+        <p class="muted">演练可用：cust-4 / local-cust-927，cust-5 / local-cust-496</p>
+        <button id="login-customer">进入我的办理</button>
+      </section>
+      <section class="card">
+        <h2>导译登录</h2>
+        <p class="muted">导译独立登录；能否看到内容取决于顾客授予的协助范围。</p>
+        <label>导译编号</label>
+        <input id="interp-id" value="interp-8">
+        <p class="muted">演练可用：interp-8、interp-9（interp-3 的分配已结束，可用于演示交班切断）</p>
+        <button id="login-interpreter">进入协助台</button>
+      </section>
+      <section class="card">
+        <h2>客服登录</h2>
+        <p class="muted">客服只查看用于分配和追踪的状态，看不到联系方式。</p>
+        <label>客服口令</label>
+        <input id="desk-pass" value="desk-demo" type="password">
+        <button id="login-desk">进入调度板</button>
+      </section>
+      <section class="card">
+        <h2>取件端演练台</h2>
+        <p class="muted">本地演练预约端：接收提交、稍后给出回执，用于演示“迟到的结果仍属于当时的提交”。</p>
+        <p><a href="/pickup.html">打开取件端演练台 →</a></p>
+      </section>
+    </div>
+  </main>
+  <script type="module">
+    import { api, setToken, toast } from '/common.js';
+
+    async function go(path, body, target) {
+      try {
+        const data = await api(path, { method: 'POST', body });
+        setToken(data.token);
+        location.href = target;
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    }
+    document.getElementById('login-customer').onclick = () => go('/api/login/customer', {
+      who: document.getElementById('cust-who').value.trim(),
+      sessionRef: document.getElementById('cust-ref').value.trim(),
+    }, '/customer.html');
+    document.getElementById('login-interpreter').onclick = () => go('/api/login/interpreter', {
+      assistant: document.getElementById('interp-id').value.trim(),
+    }, '/interpreter.html');
+    document.getElementById('login-desk').onclick = () => go('/api/login/desk', {
+      passcode: document.getElementById('desk-pass').value,
+    }, '/desk.html');
+  </script>
+</body>
+</html>

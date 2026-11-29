@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>取件端演练台</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>取件端演练台（本地演练预约端）</h1>
+    <span class="who">合成数据 · 回执可延迟返回，用于演练“结果属于当时的提交”</span>
+    <nav><a href="/">← 登录页</a></nav>
+  </header>
+  <main>
+    <section class="card">
+      <h2>收到的提交登记</h2>
+      <p class="muted">取件端会收到实际交付的姓名、号码与领取点（均为合成值）。登记在延迟后自动给出“accepted”回执，也可在此手动给出结果。</p>
+      <div id="bookings"></div>
+    </section>
+  </main>
+  <script type="module">
+    import { esc, fmt, toast } from '/common.js';
+
+    async function refresh() {
+      const bookings = await (await fetch('/pickup-side/bookings')).json();
+      document.getElementById('bookings').innerHTML = bookings.length ? `
+        <table><thead><tr><th>提交引用</th><th>预约</th><th>交付内容</th><th>收到时间</th><th>状态</th><th></th></tr></thead>
+        <tbody>${bookings.map(b => `<tr>
+          <td>${esc(b.submission)}</td><td>${esc(b.parcel)}</td>
+          <td>姓名 ${esc(b.values?.name)} · 号码 ${esc(b.values?.phone)} · 领取点 ${esc(b.values?.desk)}</td>
+          <td class="muted">${fmt(b.receivedAt)}</td>
+          <td><span class="tag ${b.status === 'accepted' ? 'ok' : b.status === 'processing' ? 'warn' : 'bad'}">${esc(b.status)}</span>
+            ${b.completedAt ? `<br><span class="muted">${fmt(b.completedAt)}</span>` : ''}</td>
+          <td>${b.status === 'processing' ? `
+            <button data-id="${esc(b.submission)}" data-status="accepted">受理</button>
+            <button class="ghost" data-id="${esc(b.submission)}" data-status="unavailable">无法提供</button>` : ''}</td>
+        </tr>`).join('')}</tbody></table>` : '<p class="muted">还没有收到提交。</p>';
+    }
+
+    document.addEventListener('click', async event => {
+      const { id, status } = event.target.dataset ?? {};
+      if (!id) return;
+      const reply = await fetch(`/pickup-side/bookings/${encodeURIComponent(id)}/complete`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (!reply.ok) toast('操作失败', 'error');
+      await refresh();
+    });
+
+    await refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>

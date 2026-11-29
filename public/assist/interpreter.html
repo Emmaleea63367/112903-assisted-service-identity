@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>导译视图 · 协助台</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>导译协助台</h1>
+    <span class="who" id="who"></span>
+    <nav><button class="ghost" id="logout">退出</button></nav>
+  </header>
+  <main>
+    <div id="ended-banner"></div>
+    <div class="grid two">
+      <section class="card">
+        <h2>顾客授予的可见内容</h2>
+        <div id="fields"></div>
+        <div class="private">联系号码由顾客本人管理，不在协助范围内；此处与实时推送都只含授予范围内的字段。</div>
+      </section>
+      <section class="card">
+        <h2>提出修改建议</h2>
+        <div id="suggest-form"></div>
+      </section>
+    </div>
+    <section class="card">
+      <h2>我的建议</h2>
+      <div id="my-suggestions"></div>
+    </section>
+    <section class="card">
+      <h2>我的协助会话</h2>
+      <div id="sessions"></div>
+    </section>
+  </main>
+  <script type="module">
+    import { api, esc, fmt, toast, openEvents, clearToken, FIELD_LABELS, SESSION_REASONS } from '/common.js';
+
+    let sessions = [];
+    let active = null;
+    let events = null;
+
+    const $ = id => document.getElementById(id);
+
+    async function refresh() {
+      try {
+        sessions = await api('/api/assistant/sessions');
+      } catch (error) {
+        toast(error.message, 'error');
+        if (String(error.message).includes('登录')) location.href = '/';
+        return;
+      }
+      const current = sessions.find(s => s.status === 'active');
+      if (current) {
+        try {
+          active = await api(`/api/assistant/sessions/${current.id}`);
+        } catch {
+          active = null;
+        }
+      } else {
+        active = null;
+      }
+      render();
+      bindEvents(current?.id ?? null);
+    }
+
+    function bindEvents(sessionId) {
+      if (events?._session === (sessionId ?? null)) return;
+      events?.close();
+      events = null;
+      if (!sessionId) return;
+      events = openEvents(`/api/assistant/sessions/${sessionId}/events`, type => {
+        if (type === 'session-ended') {
+          toast('协助已结束或已交班', 'error');
+          events.close();
+          events = null;
+        }
+        refresh();
+      });
+      events._session = sessionId;
+    }
+
+    function render() {
+      $('ended-banner').innerHTML = !active && sessions.some(s => s.status !== 'active')
+        ? '<div class="notice">此前的协助已结束或已交班：旧会话不再接收顾客更新，也不能再写建议。</div>'
+        : '';
+      if (!active) {
+        $('fields').innerHTML = '<p class="muted">当前没有进行中的协助。顾客授予范围后，这里才显示相应内容。</p>';
+        $('suggest-form').innerHTML = '';
+        $('my-suggestions').innerHTML = '';
+      } else {
+        $('fields').innerHTML = `
+          <p class="muted">预约 ${esc(active.parcel)} · 顾客 ${esc(active.customer)} · 语言 ${esc(active.locale)}</p>
+          <table><tbody>
+            ${Object.entries(active.fields).map(([k, v]) =>
+              `<tr><th>${esc(FIELD_LABELS[k] ?? k)}</th><td>${esc(v)}</td></tr>`).join('')}
+          </tbody></table>`;
+        $('suggest-form').innerHTML = active.canSuggest.length ? `
+          <label>字段</label>
+          <select id="sg-field">${active.canSuggest.map(f =>
+            `<option value="${esc(f)}">${esc(FIELD_LABELS[f] ?? f)}</option>`).join('')}</select>
+          <label>建议值</label>
+          <input id="sg-value" placeholder="写给顾客确认的内容">
+          <div class="row" style="margin-top:10px"><button id="do-suggest">提交建议</button></div>
+          <p class="muted">建议需顾客明确采纳后才会进入草稿。</p>`
+          : '<p class="muted">当前范围没有可建议的字段。</p>';
+        $('my-suggestions').innerHTML = active.suggestions.length ? `
+          <table><thead><tr><th>编号</th><th>字段</th><th>建议值</th><th>状态</th><th>时间</th></tr></thead>
+          <tbody>${active.suggestions.map(s => `<tr>
+            <td>${esc(s.id)}</td><td>${esc(FIELD_LABELS[s.field] ?? s.field)}</td><td>${esc(s.value)}</td>
+            <td>${s.status === 'pending' ? '<span class="tag warn">待顾客确认</span>'
+              : s.status === 'accepted' ? '<span class="tag ok">已采纳</span>' : '<span class="tag bad">已驳回</span>'}</td>
+            <td class="muted">${fmt(s.at)}</td>
+          </tr>`).join('')}</tbody></table>` : '<p class="muted">还没有建议。</p>';
+      }
+      $('sessions').innerHTML = sessions.length ? `
+        <table><thead><tr><th>会话</th><th>预约</th><th>状态</th><th>开始</th><th>结束</th></tr></thead>
+        <tbody>${sessions.map(s => `<tr>
+          <td>${esc(s.id)}</td><td>${esc(s.parcel)}</td>
+          <td>${s.status === 'active' ? '<span class="tag ok">协助中</span>'
+            : `<span class="tag bad">已结束（${esc(SESSION_REASONS[s.reason] ?? s.reason ?? '')}）</span>`}</td>
+          <td class="muted">${fmt(s.since)}</td><td class="muted">${fmt(s.endedAt)}</td>
+        </tr>`).join('')}</tbody></table>` : '<p class="muted">暂无会话。</p>';
+    }
+
+    document.addEventListener('click', async event => {
+      if (event.target.id === 'logout') { clearToken(); location.href = '/'; return; }
+      if (event.target.id === 'do-suggest') {
+        try {
+          await api(`/api/assistant/sessions/${active.sessionId}/suggest`, {
+            method: 'POST',
+            body: { field: $('sg-field').value, value: $('sg-value').value },
+          });
+          toast('建议已提交，等待顾客确认');
+          await refresh();
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+      }
+    });
+
+    (async () => {
+      if (!localStorage.getItem('assist-token')) { location.href = '/'; return; }
+      await refresh();
+      const me = sessions[0]?.assistant;
+      $('who').textContent = me ? `导译 ${me}` : '导译';
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>顾客视图 · 我的办理</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>我的办理</h1>
+    <span class="who" id="who"></span>
+    <nav>
+      <span class="muted">订单历史与账号操作不开放给导译</span>
+      <button class="ghost" id="logout">退出</button>
+    </nav>
+  </header>
+  <main>
+    <div class="row" id="parcel-tabs" style="margin-bottom:14px"></div>
+    <div id="handoff-banner"></div>
+    <div class="grid two">
+      <section class="card">
+        <h2>当前草稿 <span class="muted">（可继续编辑）</span></h2>
+        <div id="draft-form"></div>
+        <div class="private">联系号码只在此视图中显示与更正，导译与客服都看不到。</div>
+      </section>
+      <section class="card">
+        <h2>协助会话</h2>
+        <div id="session-box"></div>
+        <div id="consent-box"></div>
+      </section>
+    </div>
+    <section class="card">
+      <h2>导译建议 <span class="tag info" id="pending-count"></span></h2>
+      <div id="suggestions"></div>
+    </section>
+    <div class="grid two">
+      <section class="card">
+        <h2>我的确认</h2>
+        <p class="muted">确认只绑定确认那一刻的姓名、号码与领取点；任何一项改变后需重新确认，改回也不能恢复旧确认。</p>
+        <div id="confirmations"></div>
+        <button id="do-confirm">确认当前草稿</button>
+      </section>
+      <section class="card">
+        <h2>提交与取件端回执</h2>
+        <div id="assessment"></div>
+        <div id="submissions"></div>
+        <button id="do-submit">提交已确认的内容</button>
+      </section>
+    </div>
+  </main>
+  <script type="module">
+    import { api, esc, fmt, toast, openEvents, clearToken, FIELD_LABELS, SESSION_REASONS } from '/common.js';
+
+    let parcels = [];
+    let current = null;
+
+    const $ = id => document.getElementById(id);
+    const view = () => parcels.find(p => p.parcel === current);
+
+    async function refresh() {
+      try {
+        parcels = await api('/api/me/parcels');
+      } catch (error) {
+        toast(error.message, 'error');
+        if (String(error.message).includes('登录')) location.href = '/';
+        return;
+      }
+      if (!parcels.length) return;
+      if (!current || !view()) current = parcels[0].parcel;
+      render();
+    }
+
+    function render() {
+      const p = view();
+      $('parcel-tabs').innerHTML = parcels.map(x =>
+        `<button class="${x.parcel === current ? '' : 'ghost'}" data-tab="${esc(x.parcel)}">${esc(x.parcel)}</button>`).join('');
+      renderHandoff(p);
+      renderDraft(p);
+      renderSession(p);
+      renderSuggestions(p);
+      renderConfirmations(p);
+      renderSubmissions(p);
+    }
+
+    function renderHandoff(p) {
+      $('handoff-banner').innerHTML = p.handoffTo
+        ? `<div class="notice">客服已安排 <b>${esc(p.handoffTo.assistant)}</b> 接班。新的导译在你授予协助范围前看不到任何内容。</div>`
+        : '';
+    }
+
+    function renderDraft(p) {
+      $('draft-form').innerHTML = `
+        <label>${FIELD_LABELS.name}</label><input id="f-name" value="${esc(p.draft.name)}">
+        <label>${FIELD_LABELS.phone}（仅本人可见）</label><input id="f-phone" value="${esc(p.draft.phone)}">
+        <label>${FIELD_LABELS.desk}</label><input id="f-desk" value="${esc(p.draft.desk)}">
+        <label>${FIELD_LABELS.addressLabel}（${esc(p.locale)}）</label><input value="${esc(p.addressLabel)}" disabled>
+        <div class="row" style="margin-top:10px"><button data-act="save-draft">保存修改</button></div>`;
+    }
+
+    function renderSession(p) {
+      const active = p.activeSession;
+      $('session-box').innerHTML = active
+        ? `<p>当班导译：<b>${esc(active.assistant)}</b> <span class="tag ok">协助中</span></p>
+           <p class="muted">可见范围：${active.scope.map(f => FIELD_LABELS[f] ?? f).join('、')}；开始于 ${fmt(active.since)}</p>
+           <button class="danger" data-act="end-session" data-id="${esc(active.id)}">结束协助，自己继续办理</button>`
+        : '<p class="muted">当前没有协助会话。提交确认不需要导译在线。</p>';
+      if (active) { $('consent-box').innerHTML = ''; return; }
+      const options = p.assignments
+        .filter(a => !a.expired)
+        .map(a => `<option value="${esc(a.assistant)}">${esc(a.assistant)}（${esc(a.locale)}，至 ${fmt(a.until)}）</option>`).join('');
+      $('consent-box').innerHTML = options ? `
+        <hr>
+        <p class="muted">明确同意后，当班导译才能加入有限协助：</p>
+        <label>选择导译</label><select id="consent-assistant">${options}</select>
+        <label>授予的可见范围</label>
+        <div class="row">
+          <label><input type="checkbox" class="consent-scope" value="name" checked style="width:auto"> ${FIELD_LABELS.name}</label>
+          <label><input type="checkbox" class="consent-scope" value="desk" checked style="width:auto"> ${FIELD_LABELS.desk}</label>
+          <label><input type="checkbox" class="consent-scope" value="addressLabel" checked style="width:auto"> ${FIELD_LABELS.addressLabel}</label>
+        </div>
+        <p class="muted">联系号码不可授予。</p>
+        <button data-act="consent">同意并开始协助</button>` : '<p class="muted">暂无可用导译分配。</p>';
+    }
+
+    function sourceLabel(s) {
+      const state = s.source.sessionStatus === 'active'
+        ? '当前会话'
+        : `已结束${s.source.reason ? `（${SESSION_REASONS[s.source.reason] ?? s.source.reason}）` : ''}`;
+      return `${esc(s.source.actor)} · ${state}`;
+    }
+
+    function renderSuggestions(p) {
+      const pending = p.suggestions.filter(s => s.status === 'pending');
+      $('pending-count').textContent = pending.length ? `${pending.length} 条待确认` : '无待确认';
+      const row = s => {
+        const decided = s.status !== 'pending';
+        const tag = s.status === 'accepted' ? '<span class="tag ok">已采纳</span>'
+          : s.status === 'rejected' ? '<span class="tag bad">已驳回</span>' : '<span class="tag warn">待确认</span>';
+        const actions = decided ? '' : `
+          <button data-act="accept" data-id="${esc(s.id)}">采纳</button>
+          <button class="ghost" data-act="reject" data-id="${esc(s.id)}">驳回</button>`;
+        return `<tr>
+          <td>${esc(s.id)}</td>
+          <td>${esc(FIELD_LABELS[s.field] ?? s.field)}</td>
+          <td><b>${esc(s.value)}</b></td>
+          <td>${sourceLabel(s)}</td>
+          <td>${tag}</td>
+          <td class="row">${actions}</td>
+        </tr>`;
+      };
+      $('suggestions').innerHTML = p.suggestions.length
+        ? `<table><thead><tr><th>编号</th><th>字段</th><th>建议值</th><th>来源</th><th>状态</th><th></th></tr></thead>
+           <tbody>${p.suggestions.map(row).join('')}</tbody></table>
+           <p class="muted">建议只有被你明确采纳后才会进入草稿；已交班导译的未处理建议保留来源标注，不会自动进入待交付值。</p>`
+        : '<p class="muted">暂无建议。</p>';
+    }
+
+    function renderConfirmations(p) {
+      const list = [...p.confirmations].sort((a, b) => (a.at < b.at ? 1 : -1));
+      $('confirmations').innerHTML = list.length ? list.map(c => `
+        <div class="card" style="margin-bottom:8px;padding:10px 12px">
+          <div class="row">
+            <b>${esc(c.id)}</b>
+            ${c.status === 'valid' ? '<span class="tag ok">当前有效</span>' : '<span class="tag bad">已随改动失效</span>'}
+            <span class="muted">${fmt(c.at)}</span>
+          </div>
+          <div class="muted">姓名 ${esc(c.values.name)} · 号码 ${esc(c.values.phone)} · 领取点 ${esc(c.values.desk)}</div>
+          ${c.status !== 'valid' ? `<div class="muted">失效原因：${esc(c.cause?.fact ?? '')} 修改了 ${esc(FIELD_LABELS[c.cause?.field] ?? c.cause?.field ?? '')}（${fmt(c.invalidatedAt)}）</div>` : ''}
+        </div>`).join('') : '<p class="muted">还没有确认。</p>';
+    }
+
+    function renderSubmissions(p) {
+      const a = p.assessment;
+      $('assessment').innerHTML = `
+        <p class="muted">最近提交：${a.latestSubmission ? `${esc(a.latestSubmission.id)}（${esc(a.latestSubmission.state)}），重试即查询该结果` : '无'}
+        ；当前草稿：${a.draftMode === 'ready-to-submit' ? `已有有效确认 ${esc(a.validConfirmationId)}，可提交` : '需先确认'}</p>`;
+      $('submissions').innerHTML = p.submissions.length ? `
+        <table><thead><tr><th>提交</th><th>实际提交内容</th><th>状态</th><th>回执</th><th></th></tr></thead>
+        <tbody>${p.submissions.map(s => `<tr>
+          <td>${esc(s.id)}</td>
+          <td>${s.values ? `姓名 ${esc(s.values.name)} · 号码 ${esc(s.values.phone)} · 领取点 ${esc(s.values.desk)}` : '<span class="muted">取件端既有记录</span>'}</td>
+          <td><span class="tag ${s.status === 'accepted' ? 'ok' : s.status === 'processing' ? 'warn' : 'bad'}">${esc(s.status)}</span></td>
+          <td class="muted">${s.receipt ? `取件端收到 ${fmt(s.receipt.receivedAt)}<br>我方获知 ${fmt(s.receipt.observedAt)}` : '待回执'}</td>
+          <td><button class="ghost" data-act="refresh-sub" data-id="${esc(s.id)}">查询结果</button></td>
+        </tr>`).join('')}</tbody></table>` : '<p class="muted">暂无提交。</p>';
+      $('do-submit').disabled = a.draftMode !== 'ready-to-submit';
+    }
+
+    document.addEventListener('click', async event => {
+      const el = event.target.closest('[data-act],[data-tab],#do-confirm,#do-submit,#logout');
+      if (!el) return;
+      const p = view();
+      try {
+        if (el.dataset.tab) { current = el.dataset.tab; render(); return; }
+        if (el.id === 'logout') { clearToken(); location.href = '/'; return; }
+        if (el.id === 'do-confirm') {
+          const { confirmation, reused } = await api(`/api/me/parcels/${current}/confirm`, { method: 'POST', body: {} });
+          toast(reused ? `${confirmation.id} 仍然有效` : `已确认 ${confirmation.id}`);
+        } else if (el.id === 'do-submit') {
+          const a = p.assessment;
+          if (!a.validConfirmationId) return;
+          const { submission } = await api(`/api/me/parcels/${current}/submit`, { method: 'POST', body: { confirmationId: a.validConfirmationId } });
+          toast(`已提交 ${submission.id}，等待取件端回执`);
+        } else switch (el.dataset.act) {
+          case 'save-draft': {
+            const fields = { name: $('f-name').value, phone: $('f-phone').value, desk: $('f-desk').value };
+            for (const [field, value] of Object.entries(fields)) {
+              if (value.trim() && value !== p.draft[field]) {
+                await api(`/api/me/parcels/${current}/draft`, { method: 'POST', body: { field, value } });
+              }
+            }
+            toast('草稿已保存');
+            break;
+          }
+          case 'consent': {
+            const assistant = $('consent-assistant').value;
+            const scope = [...document.querySelectorAll('.consent-scope:checked')].map(x => x.value);
+            await api(`/api/me/parcels/${current}/consent`, { method: 'POST', body: { assistant, scope } });
+            toast('已授予协助范围');
+            break;
+          }
+          case 'end-session':
+            await api(`/api/me/parcels/${current}/sessions/${el.dataset.id}/end`, { method: 'POST', body: {} });
+            toast('协助已结束，可继续自行办理');
+            break;
+          case 'accept':
+            await api(`/api/me/parcels/${current}/suggestions/${el.dataset.id}/accept`, { method: 'POST', body: {} });
+            toast('已采纳建议');
+            break;
+          case 'reject':
+            await api(`/api/me/parcels/${current}/suggestions/${el.dataset.id}/reject`, { method: 'POST', body: {} });
+            toast('已驳回建议');
+            break;
+          case 'refresh-sub': {
+            const { submission } = await api(`/api/me/parcels/${current}/submissions/${el.dataset.id}/refresh`, { method: 'POST', body: {} });
+            toast(`${submission.id}：${submission.status}`);
+            break;
+          }
+        }
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+      await refresh();
+    });
+
+    (async () => {
+      const me = localStorage.getItem('assist-token');
+      if (!me) { location.href = '/'; return; }
+      await refresh();
+      const first = view();
+      $('who').textContent = first ? `顾客 ${first.customer}` : '';
+      openEvents('/api/me/events', () => refresh());
+    })();
+  </script>
+</body>
+</html>

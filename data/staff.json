@@ -21,6 +21,17 @@
       ],
       "locale": "es-ES",
       "until": "2030-04-18T10:30:00Z"
+    },
+    {
+      "id": "assign-13",
+      "assistant": "interp-9",
+      "parcel": "parcel-40",
+      "canSuggest": [
+        "name",
+        "desk"
+      ],
+      "locale": "fr-FR",
+      "until": "2030-04-18T11:00:00Z"
     }
   ]
 }

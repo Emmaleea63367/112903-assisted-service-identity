@@ -13,7 +13,9 @@
   },
   {
     "id": "customers",
-    "actions": []
+    "actions": [
+      "proof"
+    ]
   },
   {
     "id": "draft-inputs",

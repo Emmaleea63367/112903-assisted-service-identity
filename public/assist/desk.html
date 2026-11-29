@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>客服视图 · 调度板</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>客服调度板</h1>
+    <span class="who">仅分配与追踪状态，不含联系方式</span>
+    <nav><button class="ghost" id="logout">退出</button></nav>
+  </header>
+  <main>
+    <section class="card">
+      <h2>预约与协助状态</h2>
+      <div id="board"></div>
+    </section>
+    <section class="card">
+      <h2>操作记录 <span class="muted">（记录不含联系方式本身）</span></h2>
+      <div id="audit"></div>
+    </section>
+  </main>
+  <script type="module">
+    import { api, esc, fmt, toast, openEvents, clearToken, FIELD_LABELS } from '/common.js';
+
+    let board = null;
+    const $ = id => document.getElementById(id);
+
+    async function refresh() {
+      try {
+        board = await api('/api/desk/board');
+        render();
+        $('audit').innerHTML = renderAudit(await api('/api/desk/audit'));
+      } catch (error) {
+        toast(error.message, 'error');
+        if (String(error.message).includes('登录')) location.href = '/';
+      }
+    }
+
+    function render() {
+      $('board').innerHTML = `
+        <table><thead><tr>
+          <th>预约</th><th>顾客</th><th>协助会话</th><th>待确认建议</th><th>确认状态</th>
+          <th>最近提交</th><th>重试判断</th><th>交班</th>
+        </tr></thead><tbody>
+        ${board.parcels.map(p => `<tr>
+          <td>${esc(p.parcel)}<br><span class="muted">${esc(p.locale)}</span></td>
+          <td>${esc(p.customer)}</td>
+          <td>${p.session.status === 'active'
+            ? `<b>${esc(p.session.assistant)}</b> <span class="tag ok">协助中</span><br>
+               <span class="muted">范围：${p.session.scope.map(f => FIELD_LABELS[f] ?? f).join('、')}</span>`
+            : '<span class="tag">无会话</span>'}</td>
+          <td>${p.pendingSuggestions ? `<span class="tag warn">${p.pendingSuggestions} 条</span>` : '无'}</td>
+          <td>${p.confirmation.state === 'valid' ? `<span class="tag ok">有效 ${esc(p.confirmation.id)}</span>`
+            : p.confirmation.state === 'invalidated' ? `<span class="tag bad">已失效 ${esc(p.confirmation.id)}</span>`
+            : '<span class="tag">无</span>'}</td>
+          <td>${p.latestSubmission ? `${esc(p.latestSubmission.id)}<br><span class="tag ${p.latestSubmission.state === 'accepted' ? 'ok' : p.latestSubmission.state === 'processing' ? 'warn' : 'bad'}">${esc(p.latestSubmission.state)}</span>` : '无'}</td>
+          <td class="muted">${p.retryMode === 'query' ? '重试＝查询前一次结果' : '无提交'}<br>
+            ${p.draftMode === 'ready-to-submit' ? '草稿已有有效确认' : '草稿需顾客确认'}</td>
+          <td>${p.session.status === 'active' ? handoffBox(p) : (p.handoffTo ? `<span class="muted">待顾客授予 ${esc(p.handoffTo.assistant)}</span>` : '')}</td>
+        </tr>`).join('')}</tbody></table>`;
+    }
+
+    function handoffBox(p) {
+      const options = board.staff
+        .filter(a => a.parcel === p.parcel && a.assistant !== p.session.assistant && Date.parse(a.until) > Date.parse(board.at))
+        .map(a => `<option value="${esc(a.assistant)}">${esc(a.assistant)}</option>`).join('');
+      if (!options) return '<span class="muted">无接班人选</span>';
+      return `<div class="row">
+        <select id="ho-${esc(p.parcel)}" style="width:auto">${options}</select>
+        <button class="ghost" data-parcel="${esc(p.parcel)}">交班</button>
+      </div>`;
+    }
+
+    function renderAudit(entries) {
+      if (!entries.length) return '<p class="muted">暂无记录。</p>';
+      return `<table><thead><tr><th>时间</th><th>角色</th><th>操作</th><th>预约</th><th>明细</th></tr></thead>
+        <tbody>${entries.slice(0, 40).map(e => `<tr>
+          <td class="muted">${fmt(e.at)}</td><td>${esc(e.role)}</td><td>${esc(e.action)}</td>
+          <td>${esc(e.parcel ?? '')}</td>
+          <td class="muted">${esc(Object.entries(e.detail ?? {}).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('|') : v}`).join('，'))}</td>
+        </tr>`).join('')}</tbody></table>`;
+    }
+
+    document.addEventListener('click', async event => {
+      if (event.target.id === 'logout') { clearToken(); location.href = '/'; return; }
+      const parcel = event.target.dataset?.parcel;
+      if (parcel) {
+        const toAssistant = $(`ho-${parcel}`).value;
+        try {
+          await api(`/api/desk/parcels/${parcel}/handoff`, { method: 'POST', body: { toAssistant } });
+          toast(`已交班给 ${toAssistant}，等待顾客授予范围`);
+          await refresh();
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+      }
+    });
+
+    (async () => {
+      if (!localStorage.getItem('assist-token')) { location.href = '/'; return; }
+      await refresh();
+      openEvents('/api/desk/events', () => refresh());
+    })();
+  </script>
+</body>
+</html>
